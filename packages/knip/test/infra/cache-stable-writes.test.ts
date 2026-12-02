@@ -40,7 +40,7 @@ test('Warm cache runs leave an unchanged cache untouched and store pristine anal
 
   writeFileSync(join(cwd, 'src/used.ts'), "export const used = () => 'used'; export const replaced = 2;");
   assert.deepEqual(Object.keys((await run()).issues.exports['src/used.ts']), ['replaced']);
-  const records = deserialize(readFileSync(cacheFile()));
+  const { entries: records } = deserialize(readFileSync(cacheFile()));
   assert.ok(records instanceof Map);
   assert.equal(records.size, 2);
   for (const meta of records.values()) {

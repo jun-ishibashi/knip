@@ -37,10 +37,18 @@ export class FileEntryCache<T> {
   cache = new Map<string, MetaData<T>>();
   normalizedEntries = new Map<string, FileDescriptor<T>>();
   private isDirty = false;
+  private readonly context: string | undefined;
 
-  constructor(cacheId: string, _path: string) {
+  constructor(cacheId: string, _path: string, context?: string) {
+    this.context = context;
     this.filePath = path.resolve(_path, cacheId);
-    if (isFile(this.filePath)) this.cache = create(this.filePath) ?? this.cache;
+    if (!isFile(this.filePath)) return;
+    const stored = create(this.filePath);
+    if (context === undefined) {
+      if (stored instanceof Map) this.cache = stored;
+    } else if (stored?.context === context && stored.entries instanceof Map) {
+      this.cache = stored.entries;
+    }
   }
 
   getFileDescriptor(filePath: string): FileDescriptor<T> {
@@ -105,7 +113,8 @@ export class FileEntryCache<T> {
     try {
       const dir = path.dirname(this.filePath);
       if (!isDirectory(dir)) fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(this.filePath, serialize(this.cache));
+      const stored = this.context === undefined ? this.cache : { context: this.context, entries: this.cache };
+      fs.writeFileSync(this.filePath, serialize(stored));
       this.isDirty = false;
     } catch (_err) {
       debugLog('*', `Error writing cache to ${this.filePath}`);
