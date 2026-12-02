@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { ParseResult, Visitor } from 'oxc-parser';
 import { extractSpecifiers } from './typescript/follow-imports.ts';
 import { _parseFile } from './typescript/ast-nodes.ts';
@@ -75,7 +76,8 @@ export class ProjectPrincipal {
   private tsConfigFile: string | undefined;
   private extensions = new Set(DEFAULT_EXTENSIONS);
 
-  cache: CacheConsultant<FileNode>;
+  private cache: CacheConsultant<FileNode> | undefined;
+  private readonly options: MainOptions;
   toSourceFilePath: ToSourceFilePath;
   private findWorkspacePackageTarget: WorkspacePackageTargetHandler | undefined;
   private findWorkspaceNameByFilePath: (filePath: string) => string | undefined;
@@ -95,7 +97,7 @@ export class ProjectPrincipal {
     findWorkspacePackageTarget: WorkspacePackageTargetHandler | undefined,
     findWorkspaceNameByFilePath: (filePath: string) => string | undefined
   ) {
-    this.cache = new CacheConsultant('root', options);
+    this.options = options;
     this.toSourceFilePath = toSourceFilePath;
     this.findWorkspacePackageTarget = findWorkspacePackageTarget;
     this.findWorkspaceNameByFilePath = findWorkspaceNameByFilePath;
@@ -161,6 +163,12 @@ export class ProjectPrincipal {
       this.paths.size > 0 ? Array.from(this.paths, ([scope, paths]) => ({ scope, paths })) : undefined;
     const scopedRootDirs =
       this.rootDirs.size > 0 ? Array.from(this.rootDirs, ([scope, rootDirs]) => ({ scope, rootDirs })) : undefined;
+    if (this.options.isCache) {
+      const context = createHash('sha256')
+        .update(JSON.stringify([this.tsConfigFile, scopedPaths, scopedRootDirs]))
+        .digest('hex');
+      this.cache = new CacheConsultant('root', this.options, context);
+    }
     this.resolveModule = createCustomModuleResolver(
       { scopedPaths, scopedRootDirs },
       [...this.compilers.keys()],
@@ -346,7 +354,7 @@ export class ProjectPrincipal {
   }
 
   private getCachedFile(filePath: string) {
-    const cachedFile = this.cache.getCachedFile(filePath);
+    const cachedFile = this.cache?.getCachedFile(filePath);
     const skipExports = this.skipExportsAnalysis.has(filePath) || !this.isReportExports;
     return cachedFile?.skipExports === skipExports ? copyFileNode(cachedFile) : undefined;
   }
@@ -388,16 +396,16 @@ export class ProjectPrincipal {
       this.pluginVisitorObjects.length > 0 ? this.pluginCtx : undefined,
       parseResult
     );
-    if (this.projectPaths.has(filePath)) this.cache.setFileData(filePath, copyFileNode(file));
+    if (this.projectPaths.has(filePath)) this.cache?.setFileData(filePath, copyFileNode(file));
     return file;
   }
 
   invalidateFile(filePath: string) {
     this.fileManager.invalidate(filePath);
-    this.cache.removeEntry(filePath);
+    this.cache?.removeEntry(filePath);
   }
 
   reconcileCache() {
-    this.cache.reconcile();
+    this.cache?.reconcile();
   }
 }

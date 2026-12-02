@@ -12,10 +12,10 @@ export class CacheConsultant<T> {
   removeEntry: (filePath: string) => void = () => {};
   setFileData: (filePath: string, data: T) => void = () => {};
 
-  constructor(name: string, options: MainOptions) {
+  constructor(name: string, options: MainOptions, context?: string) {
     if (!options.isCache) return;
     const cacheName = `${name.replace(/[^a-z0-9]/g, '-').replace(/-*$/, '')}-${options.isProduction ? '-prod' : ''}-${version}`;
-    this.cache = new FileEntryCache(cacheName, options.cacheLocation);
+    this.cache = new FileEntryCache(cacheName, options.cacheLocation, context);
     this.getFileDescriptor = timerify(this.cache.getFileDescriptor.bind(this.cache));
     this.reconcile = timerify(this.cache.reconcile.bind(this.cache));
     this.removeEntry = timerify(this.cache.removeEntry.bind(this.cache));
